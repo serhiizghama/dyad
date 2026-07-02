@@ -844,7 +844,7 @@ async function handleConnectToExistingRepo(
 }
 
 // --- GitHub Push Handler ---
-async function handlePushToGithub(
+export async function handlePushToGithub(
   event: IpcMainInvokeEvent,
   {
     appId,
@@ -873,6 +873,18 @@ async function handlePushToGithub(
   }
   const appPath = getDyadAppPath(app.path);
   const branch = app.githubBranch || "main";
+
+  // A push only uploads committed history, so uncommitted working-tree changes
+  // would be silently left behind while the sync reports success. Refuse to
+  // push a dirty tree so the user knows their changes weren't synced (#3727).
+  const isClean = await isGitStatusClean({ path: appPath });
+  if (!isClean) {
+    throw new DyadError(
+      "You have uncommitted changes that won't be pushed to GitHub. " +
+        "Commit your changes and try again.",
+      DyadErrorKind.Precondition,
+    );
+  }
 
   // Set up remote URL (credentials are never stored in the URL; auth is
   // injected per-invocation in git_utils). Re-setting it on every push also
